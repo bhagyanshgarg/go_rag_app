@@ -15,7 +15,7 @@ Query : question → embed → similar chunks (Milvus) → chunks + question →
 |---|---|
 | Go | 1.26+ (see `go.mod`) |
 | MySQL | 8.x, running on `localhost:3306` |
-| Docker + Docker Compose | to run Milvus (etcd, MinIO, Milvus standalone) |
+| Docker + Compose v2 | to run Milvus standalone |
 | Ollama | https://ollama.com, running on `localhost:11434` |
 | Ollama models | `nomic-embed-text` (embeddings), `tinyllama` (LLM) |
 
@@ -31,8 +31,8 @@ cp .env.example .env        # then edit DB_PASSWORD, JWT_SECRET
 # 3. MySQL: create the database
 mysql -u root -p -e "CREATE DATABASE go_rag_db CHARACTER SET utf8mb4;"
 
-# 4. Start Milvus (ports 19530, 9091, MinIO 9010/9001)
-docker compose up -d etcd minio standalone
+# 4. Start Milvus (ports 19530, 9091)
+docker compose up -d        # single Milvus container
 
 # 5. Ollama models
 ollama serve &              # skip if already running as a service
@@ -43,7 +43,7 @@ ollama pull tinyllama
 go mod download
 go run .
 ```
-Open http://localhost:8080. Tables are migrated on startup (see `config/migrate.go`).
+Open http://localhost:8080. New tables are created automatically on startup; schema changes to existing tables prompt for confirmation (set `AUTO_MIGRATE_CONFIRM=yes` to skip). Passwords need 8+ chars with upper, lower, digit and a special character. Embedding runs on CPU by default, so large documents take a few minutes.
 
 ## Configuration (`.env`)
 | Variable | Default / example | Purpose |

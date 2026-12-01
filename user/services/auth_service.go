@@ -10,7 +10,9 @@ import (
 	"go_rag_project/config"
 	"go_rag_project/user/models"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/golang-jwt/jwt/v5"
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -61,7 +63,12 @@ func Register(username, password string) (*models.User, error) {
 	}
 
 	if err := config.DB.Create(&user).Error; err != nil {
-		return nil, errors.New("username already exists")
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+			return nil, errors.New("username already exists")
+		}
+		log.Error("register failed: ", err)
+		return nil, errors.New("could not register user")
 	}
 	return &user, nil
 }

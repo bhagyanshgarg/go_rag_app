@@ -110,6 +110,19 @@ func SafeAutoMigrate(db *gorm.DB, models ...interface{}) error {
 		return db.AutoMigrate(models...)
 	}
 
+	// Only brand-new tables: creating them is non-destructive, so skip the prompt
+	onlyNewTables := true
+	for _, change := range changes {
+		if change.ChangeType != "NEW TABLE" {
+			onlyNewTables = false
+			break
+		}
+	}
+	if onlyNewTables {
+		log.Infof("Creating %d new table(s)...", len(changes))
+		return db.AutoMigrate(models...)
+	}
+
 	// Changes detected — report and prompt
 	fmt.Println()
 	fmt.Println("┌──────────────────────────────────────────────────────────────────┐")

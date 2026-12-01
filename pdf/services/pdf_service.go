@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 	"path"
 	"strings"
 	"sync"
@@ -67,7 +68,7 @@ func ProcessSingle(userID uint, url string) error {
 	config.DB.Create(&doc)
 
 	// Download content
-	resp, err := http.Get(url)
+	resp, err := fetchURL(url)
 	if err != nil {
 		doc.Status = "failed"
 		doc.Error = fmt.Sprintf("download failed: %v", err)
@@ -206,7 +207,7 @@ func extractHTMLTitle(data []byte, fallbackURL string) string {
 
 // DownloadPDF fetches a PDF from a URL
 func DownloadPDF(url string) ([]byte, error) {
-	resp, err := http.Get(url)
+	resp, err := fetchURL(url)
 	if err != nil {
 		return nil, fmt.Errorf("download failed: %v", err)
 	}
@@ -365,7 +366,7 @@ func ChunkText(text string, docID uint) []Chunk {
 // ReprocessDocument retries processing an existing document record (used for retrying failed uploads)
 func ReprocessDocument(doc *models.Document) {
 	// Download content
-	resp, err := http.Get(doc.URL)
+	resp, err := fetchURL(doc.URL)
 	if err != nil {
 		doc.Status = "failed"
 		doc.Error = fmt.Sprintf("download failed: %v", err)
@@ -457,4 +458,16 @@ func ReprocessDocument(doc *models.Document) {
 	config.DB.Save(doc)
 
 	log.Infof("Reprocessed %s: %d chunks stored in vector DB", doc.Filename, len(chunks))
+}
+
+// fetchURL performs a GET with a User-Agent and a timeout; many sites
+// (e.g. Wikipedia) reject requests without a User-Agent with 403.
+func fetchURL(url string) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; GoRAGBot/1.0)")
+	client := &http.Client{Timeout: 60 * time.Second}
+	return client.Do(req)
 }
