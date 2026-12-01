@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG App — Chat with your Documents</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: { 50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' },
+                        surface: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 700: '#334155', 800: '#1e293b', 900: '#0f172a' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        [x-cloak] { display: none !important; }
+        .chat-bubble-user { border-bottom-right-radius: 4px; }
+        .chat-bubble-ai { border-bottom-left-radius: 4px; }
+        .fade-in { animation: fadeIn 0.2s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body class="h-full bg-surface-900 text-slate-100" x-data="app()" x-cloak>
+
+    <!-- ═══════════════ AUTH SCREEN ═══════════════ -->
+    <div x-show="!authenticated" x-transition class="min-h-full flex items-center justify-center px-4 py-12">
+        <div class="w-full max-w-md">
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-brand-600/20 border border-brand-500/30 mb-4">
+                    <svg class="w-8 h-8 text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-bold text-white">RAG App</h1>
+                <p class="text-slate-400 mt-1">Chat with your documents using AI</p>
+            </div>
+            <div class="bg-surface-800 rounded-2xl border border-slate-700/50 shadow-2xl p-6">
+                <div class="flex bg-surface-900 rounded-xl p-1 mb-6">
+                    <button @click="authTab = 'login'" :class="authTab === 'login' ? 'bg-brand-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'" class="flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all duration-200">Sign In</button>
+                    <button @click="authTab = 'register'" :class="authTab === 'register' ? 'bg-brand-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'" class="flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all duration-200">Register</button>
+                </div>
+                <form x-show="authTab === 'login'" @submit.prevent="handleLogin()" x-transition>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1.5">Username</label>
+                            <input type="text" x-model="loginForm.username" required class="w-full px-4 py-3 bg-surface-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors" placeholder="Enter your username">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1.5">Password</label>
+                            <div class="relative">
+                                <input :type="showLoginPass ? 'text' : 'password'" x-model="loginForm.password" required class="w-full px-4 py-3 bg-surface-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors pr-16" placeholder="Enter your password">
+                                <button type="button" @click="showLoginPass = !showLoginPass" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white px-2 py-1 rounded" x-text="showLoginPass ? 'Hide' : 'Show'"></button>
+                            </div>
+                        </div>
+                        <button type="submit" :disabled="authLoading" class="w-full py-3 px-4 bg-brand-600 hover:bg-brand-500 disabled:bg-brand-600/50 text-white font-semibold rounded-xl transition-colors shadow-lg shadow-brand-600/25">
+                            <span x-show="!authLoading">Sign In</span>
+                            <span x-show="authLoading">Signing in...</span>
+                        </button>
+                    </div>
+                </form>
+                <form x-show="authTab === 'register'" @submit.prevent="handleRegister()" x-transition>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1.5">Username</label>
+                            <input type="text" x-model="registerForm.username" required class="w-full px-4 py-3 bg-surface-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors" placeholder="Choose a username">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1.5">Password</label>
+                            <div class="relative">
+                                <input :type="showRegPass ? 'text' : 'password'" x-model="registerForm.password" required class="w-full px-4 py-3 bg-surface-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors pr-16" placeholder="Choose a password">
+                                <button type="button" @click="showRegPass = !showRegPass" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white px-2 py-1 rounded" x-text="showRegPass ? 'Hide' : 'Show'"></button>
+                            </div>
+                        </div>
+                        <button type="submit" :disabled="authLoading" class="w-full py-3 px-4 bg-brand-600 hover:bg-brand-500 disabled:bg-brand-600/50 text-white font-semibold rounded-xl transition-colors shadow-lg shadow-brand-600/25">
+                            <span x-show="!authLoading">Create Account</span>
+                            <span x-show="authLoading">Creating...</span>
+                        </button>
+                    </div>
+                </form>
+                <div x-show="authMessage" x-transition class="mt-4">
+                    <div :class="authMessageType === 'error' ? 'bg-red-900/30 border-red-700/50 text-red-300' : 'bg-green-900/30 border-green-700/50 text-green-300'" class="px-4 py-3 rounded-xl border text-sm" x-text="authMessage"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════ MAIN APP ═══════════════ -->
+    <div x-show="authenticated" x-transition class="min-h-full flex flex-col">
+
+        <!-- Top Nav -->
+        <header class="bg-surface-800/80 backdrop-blur-lg border-b border-slate-700/50 sticky top-0 z-50">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-14">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-brand-600/20 border border-brand-500/30 flex items-center justify-center">
+                            <svg class="w-4 h-4 text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+                        </div>
+                        <h1 class="text-lg font-bold text-white">RAG App</h1>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <span class="hidden sm:inline text-sm text-slate-400" x-text="username"></span>
+                        <button @click="logout()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-400 hover:text-white hover:bg-surface-700 rounded-lg transition-colors">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                            Logout
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+            <!-- Tab Navigation -->
+            <div class="flex items-center gap-1 bg-surface-800 p-1 rounded-xl border border-slate-700/50 mb-6 w-fit">
+                <button @click="activeTab = 'chat'" :class="activeTab === 'chat' ? 'bg-brand-600 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-surface-700'" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-200">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                    Chat
+                </button>
+                <button @click="activeTab = 'files'" :class="activeTab === 'files' ? 'bg-brand-600 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-surface-700'" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-200">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                    Files
+                </button>
+            </div>
+
+            <!-- ═══════ CHAT TAB ═══════ -->
+            <div x-show="activeTab === 'chat'" x-transition>
+                <div class="flex gap-4" style="height: calc(100vh - 200px);">
+
+                    <!-- Sessions Sidebar -->
+                    <div class="w-72 shrink-0 bg-surface-800 rounded-2xl border border-slate-700/50 flex flex-col">
+                        <div class="p-4 border-b border-slate-700/50">
+                            <button @click="createNewSession()" class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-500 text-white font-medium rounded-xl text-sm transition-colors inline-flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                                New Chat
+                            </button>
+                        </div>
+                        <div class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1">
+                            <template x-for="session in sessions" :key="session.id">
+                                <div @click="selectSession(session)" class="group flex items-center gap-2 px-3 py-2.5 rounded-lg cursor-pointer transition-colors"
+                                     :class="activeSession && activeSession.id === session.id ? 'bg-brand-600/20 border border-brand-500/30' : 'hover:bg-surface-700 border border-transparent'">
+                                    <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                                    <span class="text-sm text-slate-300 truncate flex-1" x-text="session.title"></span>
+                                    <button @click.stop="deleteSession(session.id)" class="opacity-0 group-hover:opacity-100 p-1 text-slate-500 hover:text-red-400 rounded transition-all" title="Delete">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                    </button>
+                                </div>
+                            </template>
+                            <div x-show="sessions.length === 0" class="text-center py-8">
+                                <p class="text-slate-500 text-xs">No conversations yet</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chat Area -->
+                    <div class="flex-1 bg-surface-800 rounded-2xl border border-slate-700/50 flex flex-col">
+                        <!-- Chat Header -->
+                        <div class="px-6 py-3 border-b border-slate-700/50 flex items-center gap-3 shrink-0">
+                            <div class="w-8 h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">
+                                <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                            </div>
+                            <div>
+                                <h2 class="font-semibold text-white text-sm" x-text="activeSession ? activeSession.title : 'Select a chat'"></h2>
+                                <p class="text-xs text-slate-500">Ask questions about your uploaded documents</p>
+                            </div>
+                        </div>
+
+                        <!-- Messages -->
+                        <div x-ref="chatContainer" class="flex-1 overflow-y-auto px-6 py-4 space-y-4 custom-scroll">
+                            <!-- No session selected -->
+                            <div x-show="!activeSession" class="flex flex-col items-center justify-center h-full text-center">
+                                <div class="w-16 h-16 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center mb-4">
+                                    <svg class="w-8 h-8 text-purple-400/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                                </div>
+                                <p class="text-slate-400 font-medium">Start a new conversation</p>
+                                <p class="text-slate-500 text-sm mt-1">Click "New Chat" to begin asking questions.</p>
+                            </div>
+
+                            <!-- Empty session -->
+                            <div x-show="activeSession && chatMessages.length === 0 && !chatLoading" class="flex flex-col items-center justify-center h-full text-center">
+                                <p class="text-slate-400">Ask anything about your documents</p>
+                                <p class="text-slate-500 text-sm mt-1">The AI will search through your uploaded files.</p>
+                            </div>
+
+                            <!-- Messages list -->
+                            <template x-for="(msg, idx) in chatMessages" :key="idx">
+                                <div class="fade-in">
+                                    <div class="flex justify-end mb-3">
+                                        <div class="max-w-[75%] bg-brand-600 text-white px-4 py-3 rounded-2xl chat-bubble-user shadow-lg shadow-brand-600/10">
+                                            <p class="text-sm leading-relaxed" x-text="msg.question"></p>
+                                        </div>
+                                    </div>
+                                    <div x-show="msg.answer" class="flex justify-start">
+                                        <div class="flex gap-2.5 max-w-[80%]">
+                                            <div class="w-6 h-6 rounded-md bg-purple-500/20 border border-purple-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                                                <svg class="w-3 h-3 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                                            </div>
+                                            <div class="bg-surface-900/80 border border-slate-700/30 text-slate-200 px-4 py-3 rounded-2xl chat-bubble-ai">
+                                                <p class="text-sm leading-relaxed whitespace-pre-wrap" x-text="msg.answer"></p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <!-- Loading -->
+                            <div x-show="chatLoading" class="flex justify-start fade-in">
+                                <div class="flex gap-2.5">
+                                    <div class="w-6 h-6 rounded-md bg-purple-500/20 border border-purple-500/30 flex items-center justify-center shrink-0">
+                                        <svg class="w-3 h-3 text-purple-400 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                                    </div>
+                                    <div class="bg-surface-900/80 border border-slate-700/30 px-4 py-3 rounded-2xl">
+                                        <div class="flex items-center gap-1.5">
+                                            <div class="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style="animation-delay:0ms"></div>
+                                            <div class="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style="animation-delay:150ms"></div>
+                                            <div class="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style="animation-delay:300ms"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Input -->
+                        <div class="px-6 py-4 border-t border-slate-700/50 shrink-0">
+                            <div class="flex items-center gap-3">
+                                <input type="text" x-model="chatInput" @keydown.enter="sendChat()" :disabled="!activeSession"
+                                       placeholder="Ask a question about your documents..." class="flex-1 px-4 py-3 bg-surface-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors text-sm disabled:opacity-50">
+                                <button @click="sendChat()" :disabled="chatLoading || !chatInput.trim() || !activeSession" class="p-3 bg-brand-600 hover:bg-brand-500 disabled:bg-surface-700 disabled:text-slate-500 text-white rounded-xl transition-colors">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══════ FILES TAB ═══════ -->
+            <div x-show="activeTab === 'files'" x-transition>
+                <div class="grid gap-6 lg:grid-cols-3">
+                    <!-- Upload Card -->
+                    <div class="lg:col-span-1">
+                        <div class="bg-surface-800 rounded-2xl border border-slate-700/50 p-6 h-fit sticky top-24">
+                            <div class="flex items-center gap-3 mb-4">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="font-semibold text-white">Add Documents</h2>
+                                    <p class="text-xs text-slate-400">PDFs, web pages, text files</p>
+                                </div>
+                            </div>
+                            <textarea x-model="urlInput" placeholder="Paste URLs here (one per line)&#10;&#10;https://arxiv.org/pdf/1706.03762.pdf&#10;https://en.wikipedia.org/wiki/..." rows="5" class="w-full px-4 py-3 bg-surface-900 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors resize-none"></textarea>
+                            <button @click="processUrls()" :disabled="processing" class="w-full mt-3 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-600/50 text-white font-medium rounded-xl text-sm transition-colors inline-flex items-center justify-center gap-2">
+                                <svg x-show="!processing" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                                <span x-text="processing ? 'Processing...' : 'Process URLs'"></span>
+                            </button>
+                            <div x-show="processMessage" x-transition class="mt-3">
+                                <div :class="processMessageType === 'error' ? 'text-red-400' : 'text-emerald-400'" class="text-xs" x-text="processMessage"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Documents List -->
+                    <div class="lg:col-span-2">
+                        <div class="bg-surface-800 rounded-2xl border border-slate-700/50 p-6">
+                            <div class="flex items-center justify-between mb-5">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                                        <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                                    </div>
+                                    <div>
+                                        <h2 class="font-semibold text-white">Your Documents</h2>
+                                        <p class="text-xs text-slate-400" x-text="documents.length + ' document' + (documents.length !== 1 ? 's' : '')"></p>
+                                    </div>
+                                </div>
+                                <button @click="loadDocs()" class="p-2 text-slate-400 hover:text-white hover:bg-surface-700 rounded-lg transition-colors" title="Refresh">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                </button>
+                            </div>
+
+                            <div x-show="documents.length === 0" class="text-center py-12">
+                                <svg class="w-12 h-12 text-slate-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                <p class="text-slate-400 text-sm">No documents yet.</p>
+                                <p class="text-slate-500 text-xs mt-1">Add URLs on the left to get started.</p>
+                            </div>
+
+                            <div x-show="documents.length > 0" class="space-y-3">
+                                <template x-for="doc in documents" :key="doc.id">
+                                    <div class="bg-surface-900/50 border border-slate-700/30 rounded-xl p-4 hover:border-slate-600/50 transition-colors fade-in">
+                                        <div class="flex items-start justify-between gap-3">
+                                            <div class="flex items-start gap-3 min-w-0 flex-1">
+                                                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" :class="doc.status === 'completed' ? 'bg-emerald-500/10 text-emerald-400' : doc.status === 'failed' ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-400'">
+                                                    <svg x-show="doc.status === 'completed'" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                                    <svg x-show="doc.status === 'failed'" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                    <svg x-show="doc.status !== 'completed' && doc.status !== 'failed'" class="w-4 h-4 animate-spin" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <a :href="doc.url" target="_blank" class="text-sm font-medium text-white hover:text-brand-400 transition-colors truncate block" x-text="doc.filename || doc.url"></a>
+                                                    <p class="text-xs text-slate-500 mt-0.5 truncate" x-text="doc.url"></p>
+                                                    <p x-show="doc.status === 'failed' && doc.error" class="text-xs text-red-400 mt-1" x-text="'Error: ' + doc.error"></p>
+                                                </div>
+                                            </div>
+                                            <div class="flex items-center gap-2 shrink-0">
+                                                <span x-show="doc.chunk_count" class="text-xs text-slate-500 bg-surface-700 px-2 py-0.5 rounded-md" x-text="doc.chunk_count + ' chunks'"></span>
+                                                <!-- Retry button for failed docs -->
+                                                <button x-show="doc.status === 'failed'" @click="retryDocument(doc.id)" class="p-1.5 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 rounded-lg transition-colors" title="Retry">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                                </button>
+                                                <!-- Delete button -->
+                                                <button @click="deleteDocument(doc.id)" class="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Delete">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ═══════════════ ALPINE.JS APP ═══════════════ -->
+    <script>
+    function app() {
+        return {
+            authenticated: false,
+            authTab: 'login',
+            authLoading: false,
+            authMessage: '',
+            authMessageType: 'error',
+            loginForm: { username: '', password: '' },
+            registerForm: { username: '', password: '' },
+            showLoginPass: false,
+            showRegPass: false,
+            username: '',
+
+            activeTab: 'chat',
+            urlInput: '',
+            processing: false,
+            processMessage: '',
+            processMessageType: 'success',
+            documents: [],
+
+            // Chat state
+            sessions: [],
+            activeSession: null,
+            chatMessages: [],
+            chatInput: '',
+            chatLoading: false,
+
+            API: '/api/v1',
+
+            init() {
+                if (localStorage.getItem('token')) {
+                    this.authenticated = true;
+                    this.parseUsername();
+                    this.loadDocs();
+                    this.loadSessions();
+                }
+            },
+
+            getHeaders() {
+                return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('token') };
+            },
+
+            parseUsername() {
+                try {
+                    const token = localStorage.getItem('token');
+                    const payload = JSON.parse(atob(token.split('.')[1]));
+                    this.username = payload.username || 'User';
+                } catch(e) { this.username = 'User'; }
+            },
+
+            async handleLogin() {
+                this.authLoading = true;
+                this.authMessage = '';
+                try {
+                    const res = await fetch(`${this.API}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(this.loginForm) });
+                    const data = await res.json();
+                    if (res.ok) {
+                        localStorage.setItem('token', data.token);
+                        this.authenticated = true;
+                        this.parseUsername();
+                        this.loadDocs();
+                        this.loadSessions();
+                    } else {
+                        this.authMessage = data.error || 'Login failed';
+                        this.authMessageType = 'error';
+                    }
+                } catch(e) { this.authMessage = 'Network error.'; this.authMessageType = 'error'; }
+                this.authLoading = false;
+            },
+
+            async handleRegister() {
+                this.authLoading = true;
+                this.authMessage = '';
+                try {
+                    const res = await fetch(`${this.API}/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(this.registerForm) });
+                    const data = await res.json();
+                    if (res.ok) {
+                        this.authMessage = 'Account created! Please sign in.';
+                        this.authMessageType = 'success';
+                        this.authTab = 'login';
+                        this.registerForm = { username: '', password: '' };
+                    } else {
+                        this.authMessage = data.error || 'Registration failed';
+                        this.authMessageType = 'error';
+                    }
+                } catch(e) { this.authMessage = 'Network error.'; this.authMessageType = 'error'; }
+                this.authLoading = false;
+            },
+
+            logout() {
+                localStorage.removeItem('token');
+                this.authenticated = false;
+                this.documents = [];
+                this.sessions = [];
+                this.activeSession = null;
+                this.chatMessages = [];
+            },
+
+            // ═══ CHAT SESSIONS ═══
+
+            async loadSessions() {
+                try {
+                    const res = await fetch(`${this.API}/chat/sessions`, { headers: this.getHeaders() });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    this.sessions = data.sessions || [];
+                } catch(e) {}
+            },
+
+            async createNewSession() {
+                try {
+                    const res = await fetch(`${this.API}/chat/sessions`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify({}) });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    this.sessions.unshift(data.session);
+                    this.selectSession(data.session);
+                } catch(e) {}
+            },
+
+            async selectSession(session) {
+                this.activeSession = session;
+                this.chatMessages = [];
+                try {
+                    const res = await fetch(`${this.API}/chat/sessions/${session.id}/messages`, { headers: this.getHeaders() });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    this.chatMessages = data.messages || [];
+                    this.$nextTick(() => this.scrollChat());
+                } catch(e) {}
+            },
+
+            async deleteSession(sessionId) {
+                if (!confirm('Delete this conversation?')) return;
+                try {
+                    const res = await fetch(`${this.API}/chat/sessions/${sessionId}`, { method: 'DELETE', headers: this.getHeaders() });
+                    if (!res.ok) return;
+                    this.sessions = this.sessions.filter(s => s.id !== sessionId);
+                    if (this.activeSession && this.activeSession.id === sessionId) {
+                        this.activeSession = null;
+                        this.chatMessages = [];
+                    }
+                } catch(e) {}
+            },
+
+            async sendChat() {
+                const question = this.chatInput.trim();
+                if (!question || this.chatLoading || !this.activeSession) return;
+
+                this.chatInput = '';
+                this.chatMessages.push({ question, answer: '' });
+                this.chatLoading = true;
+                this.scrollChat();
+
+                try {
+                    const res = await fetch(`${this.API}/chat`, {
+                        method: 'POST',
+                        headers: this.getHeaders(),
+                        body: JSON.stringify({ question, session_id: this.activeSession.id })
+                    });
+                    const data = await res.json();
+                    this.chatMessages[this.chatMessages.length - 1].answer = res.ok ? data.answer : `Error: ${data.error || 'Something went wrong'}`;
+                    // Update session title in sidebar if it was "New Chat"
+                    if (this.activeSession.title === 'New Chat') {
+                        this.activeSession.title = question.length > 60 ? question.substring(0, 60) + '...' : question;
+                    }
+                } catch(e) {
+                    this.chatMessages[this.chatMessages.length - 1].answer = 'Network error. Please try again.';
+                }
+                this.chatLoading = false;
+                this.scrollChat();
+            },
+
+            scrollChat() {
+                this.$nextTick(() => {
+                    const c = this.$refs.chatContainer;
+                    if (c) c.scrollTop = c.scrollHeight;
+                });
+            },
+
+            // ═══ FILES ═══
+
+            async processUrls() {
+                const text = this.urlInput.trim();
+                if (!text) return;
+                const urls = text.split('\n').map(u => u.trim()).filter(u => u);
+                if (!urls.length) return;
+
+                this.processing = true;
+                this.processMessage = '';
+                try {
+                    const res = await fetch(`${this.API}/documents/process`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify({ urls }) });
+                    const data = await res.json();
+                    if (res.ok) {
+                        this.processMessage = `✓ Processing ${data.count || urls.length} document(s)...`;
+                        this.processMessageType = 'success';
+                        this.urlInput = '';
+                        setTimeout(() => this.loadDocs(), 2000);
+                    } else {
+                        this.processMessage = `✗ ${data.error || 'Failed'}`;
+                        this.processMessageType = 'error';
+                    }
+                } catch(e) { this.processMessage = '✗ Network error'; this.processMessageType = 'error'; }
+                this.processing = false;
+            },
+
+            async loadDocs() {
+                try {
+                    const res = await fetch(`${this.API}/documents`, { headers: this.getHeaders() });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    this.documents = data.documents || [];
+                } catch(e) {}
+            },
+
+            async deleteDocument(docId) {
+                if (!confirm('Delete this document? This will also remove its chunks from the vector database.')) return;
+                try {
+                    const res = await fetch(`${this.API}/documents/${docId}`, { method: 'DELETE', headers: this.getHeaders() });
+                    if (res.ok) {
+                        this.documents = this.documents.filter(d => d.id !== docId);
+                    }
+                } catch(e) {}
+            },
+
+            async retryDocument(docId) {
+                try {
+                    const res = await fetch(`${this.API}/documents/${docId}/retry`, { method: 'POST', headers: this.getHeaders() });
+                    if (res.ok) {
+                        // Update status locally
+                        const doc = this.documents.find(d => d.id === docId);
+                        if (doc) { doc.status = 'processing'; doc.error = ''; }
+                        setTimeout(() => this.loadDocs(), 3000);
+                    }
+                } catch(e) {}
+            }
+        }
+    }
+    </script>
+</body>
+</html>

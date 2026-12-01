@@ -1,0 +1,22 @@
+# Compiled binary
+go_rag_project
+
+# Docker volumes (Milvus, etcd, minio data)
+volumes/
+
+# Git
+.git
+.gitignore
+
+# IDE
+.vscode/
+.idea/
+
+# Documentation
+DOCUMENTATION.md
+README.md
+
+# Docker files (no need inside the image)
+docker-compose.yml
+Dockerfile
+.dockerignore

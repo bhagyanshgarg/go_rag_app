@@ -1,0 +1,13 @@
+# Secrets / local config
+.env
+
+# Compiled binary
+go_rag_project
+server
+
+# Milvus / etcd / minio data
+volumes/
+
+# IDE
+.vscode/
+.idea/
